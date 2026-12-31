@@ -22,6 +22,12 @@ the output directories listed in the README.
 
 ## Implementation
 
+| Paper section | Code |
+|---|---|
+| II-A. Lag-Resolved Encoding and Shared Neural Alignment | `scripts/run_lag_resolved_encoding.py`; SRM in `src/tada/srm_cnn_baseline.py` and `src/tada/multiwindow_srm.py` |
+| II-B. Temporal-Aware Multi-Scale Fusion Decoding | `src/tada/models.py`, `src/tada/losses.py`, `src/tada/multiwindow_srm.py` |
+| II-C. Encoding-Guided Reciprocal Re-ranking | `scripts/run_encoding_guided_rerank.py` |
+
 * `src/tada/models.py`: residual temporal encoder; `MultiScaleFusionDecoder` is
   the multi-scale temporal fusion decoder and `MultiWindowTemporalEncoder` the softmax-gate control.
 * `src/tada/losses.py`: semantic hard-negative mining and ranking loss.

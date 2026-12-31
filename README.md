@@ -4,19 +4,42 @@ Implementation of **Multi-Scale Temporal Fusion Network with Encoding-Guided
 Reciprocal Re-ranking for ECoG-to-Text Semantic Decoding**.
 
 This repository provides data preparation, lag-resolved GPT-2 encoding,
-SRM alignment, model training, and source/held-out participant evaluation.
+shared neural alignment, model training, and source/held-out participant evaluation.
 
 ## Method
 
-1. **Alignment.** Short (+25 to +275 ms), medium (-162.5 to +462.5 ms) and long
-   (-600 to +900 ms) responses are projected by train-only SRM.
-2. **Multi-scale temporal fusion decoder.** A shared temporal encoder embeds each window. A sparse
-   mixture of six experts (top-2) decodes the concatenated embeddings. Routing
-   uses the response and a per-scale, label-free *alignment-reliability* descriptor: each
-   participant's per-window correlation with the source-participant average.
-3. **Encoding-guided reciprocal re-ranking (EGR).** A ridge model predicts the neural response
-   to each candidate. Brain-to-text and text-to-neural scores are z-scored per
-   query, then summed with a weight selected on source validation data.
+The subsections follow Section II of the paper.
+
+### A. Lag-Resolved Encoding and Shared Neural Alignment
+
+**Lag-resolved encoding.** A ridge regression model predicts high-gamma responses
+from contextual word embeddings at each temporal lag relative to word onset.
+Performance is the held-out Pearson correlation across significant electrodes.
+
+**Shared neural alignment.** For cross-subject retrieval, ECoG responses are aligned
+with a shared response model (SRM) at three word-onset-aligned temporal scales:
+short (+25 to +275 ms), medium (-162.5 to +462.5 ms) and long (-600 to +900 ms).
+SRM is fitted independently for each window and temporal bin on source-participant
+outer-training responses. The projection for a held-out participant is estimated
+from that participant's training ECoG only, without text targets or test words.
+
+### B. Temporal-Aware Multi-Scale Fusion Decoding
+
+A shared temporal encoder with scale-specific layer normalization processes each
+SRM-projected response. The concatenated representation is fused by a sparse
+mixture of six experts, keeping the top two. Routing is conditioned on a per-scale
+*alignment-reliability* descriptor estimated from unlabeled training ECoG: the
+participant's per-window correlation with the source-participant average. Training
+combines point-wise embedding regression, semantic hard-negative ranking and
+expert load balancing.
+
+### C. Encoding-Guided Reciprocal Re-ranking
+
+At inference, a ridge encoding model predicts the SRM-aligned neural response to
+each candidate text embedding. Brain-to-text similarity and text-to-neural
+consistency are z-scored across candidates and summed with a re-ranking weight.
+The encoding model and weight are selected on source-participant validation data
+only, and EGR does not modify the trained decoder.
 
 ## Install
 
