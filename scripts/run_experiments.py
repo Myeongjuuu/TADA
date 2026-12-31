@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import shlex
 import subprocess
 import sys
 
 SUBJECTS = ('01', '03', '04', '05', '06', '07', '08', '09')
-METHODS = ('pca', 'srm-cnn', 'medium', 'long', 'multi', 'egr')
+METHODS = ('pca', 'srm', 'short', 'medium', 'long', 'multi', 'egr')
+CONTROLS = ('multi-gate',)
 
 
 def parse_args():
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--stage', choices=('prepare', 'figure', 'decoding', 'all', *METHODS), required=True)
+    parser.add_argument('--stage', choices=('prepare', 'figure', 'decoding', 'all', *METHODS, *CONTROLS), required=True)
     parser.add_argument('--source-root', type=Path, default=root/'data/source/ds005574')
     parser.add_argument('--electrode-file', type=Path, default=root/'data/metadata/all_subject_sig.csv')
     parser.add_argument('--cache-root', type=Path, default=root/'data/ecog_caches')
@@ -73,16 +75,23 @@ def commands(root, args):
     decoding = {
         'pca': command('run_pca_alignment_baselines.py', *common, '--cache-root', multi,
                        '--variants', 'pca', 'pca_ha', '--output-root', args.output_root/'pca'),
-        'srm-cnn': command('run_srm_cnn_baseline.py', *common, '--cache-root', medium,
+        'srm': command('run_srm_cnn_baseline.py', *common, '--cache-root', medium,
                            '--variants', 'direct', '--output-root', args.output_root/'srm_cnn'),
+        'short': command('run_multiwindow_srm.py', *common, '--cache-root', multi,
+                         '--variants', 'matched_short_combined', '--output-root', args.output_root/'short'),
         'medium': command('run_multiwindow_srm.py', *common, '--cache-root', multi,
                           '--variants', 'matched_direct_combined', '--output-root', args.output_root/'medium'),
         'long': command('run_multiwindow_srm.py', *common, '--cache-root', multi,
                         '--variants', 'matched_long_combined', '--output-root', args.output_root/'long'),
         'multi': command('run_multiwindow_srm.py', *common, '--cache-root', multi,
-                         '--variants', 'multiwindow_combined', '--output-root', args.output_root/'multi'),
+                         '--variants', 'multiscale_fusion_combined', '--output-root', args.output_root/'multi'),
         'egr': command('run_encoding_guided_rerank.py', *common, '--cache-root', multi,
                        '--output-root', args.output_root/'egr'),
+    }
+    # Softmax-gate fusion control; run only when requested explicitly.
+    controls = {
+        'multi-gate': command('run_multiwindow_srm.py', *common, '--cache-root', multi,
+                              '--variants', 'multiwindow_combined', '--output-root', args.output_root/'multi_gate'),
     }
     if args.stage == 'prepare':
         return preparation
@@ -92,16 +101,18 @@ def commands(root, args):
         return list(decoding.values())
     if args.stage == 'all':
         return preparation + figure + list(decoding.values())
-    return [decoding[args.stage]]
+    return [{**decoding, **controls}[args.stage]]
 
 
 def main():
     root,args = parse_args()
     planned = commands(root,args)
+    # Deterministic kernels, as used for the reference TADA runs.
+    env = {'TADA_DETERMINISTIC': '1', 'CUBLAS_WORKSPACE_CONFIG': ':4096:8', **os.environ}
     for index,cmd in enumerate(planned,1):
         print(f'[{index}/{len(planned)}] {shlex.join(cmd)}',flush=True)
         if not args.dry_run:
-            subprocess.run(cmd,cwd=root,check=True)
+            subprocess.run(cmd,cwd=root,check=True,env=env)
 
 
 if __name__ == '__main__':

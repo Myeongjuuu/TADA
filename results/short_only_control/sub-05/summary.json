@@ -1,0 +1,201 @@
+{
+  "method": "Multi-window retrieval-aware SRM decoder",
+  "protocol": {
+    "alignment": "train-only BrainIAK SRM fitted independently for each temporal bin",
+    "windows": [
+      "short",
+      "medium",
+      "long"
+    ],
+    "factorial_design": "direct versus multi-window crossed with point versus combined retrieval loss",
+    "hard_negative_mining": "outer-train semantic targets only",
+    "test_used_for_training_or_selection": false
+  },
+  "configuration": {
+    "held_out_subjects": [
+      "01",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09"
+    ],
+    "subjects": [
+      "01",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09"
+    ],
+    "variants": [
+      "matched_short_combined"
+    ],
+    "cache_root": "data/ecog_caches/heo2026_multiwindow_t10",
+    "output_root": "results/short_only_control",
+    "outer_folds": 5,
+    "srm_features": 5,
+    "srm_iterations": 100,
+    "temporal_consistent_srm": false,
+    "target_components": 50,
+    "validation_fraction": 0.1,
+    "hidden_dim": 96,
+    "matched_direct_hidden_dim": 113,
+    "dropout": 0.2,
+    "epochs": 100,
+    "patience": 10,
+    "batch_size": 32,
+    "learning_rate": 0.0005,
+    "weight_decay": 0.0001,
+    "temperature": 0.07,
+    "hard_negatives": 32,
+    "ranking_weight": 0.1,
+    "seed": 0,
+    "device": "cuda",
+    "max_words": null,
+    "overwrite": false
+  },
+  "held_out_subject": "sub-05",
+  "source_subjects": [
+    "sub-01",
+    "sub-03",
+    "sub-04",
+    "sub-06",
+    "sub-07",
+    "sub-08",
+    "sub-09"
+  ],
+  "n_words": 5135,
+  "variants": {
+    "matched_short_combined": {
+      "folds": [
+        {
+          "fold": 1,
+          "n_train": 4108,
+          "n_test": 1027,
+          "parameter_count": 174070,
+          "best_epoch": 12,
+          "held_out": {
+            "auc_roc": 0.5904890305048197,
+            "pairwise_accuracy": 0.5884724409448819,
+            "top_10": 0.03213242453748783,
+            "top_50": 0.14995131450827653,
+            "mrr": 0.019004508464371822,
+            "n_queries": 1027
+          },
+          "source_mean": {
+            "auc_roc": 0.6495697128074803,
+            "pairwise_accuracy": 0.6398470191226097,
+            "top_10": 0.047155376269300324,
+            "top_50": 0.20420086242871055,
+            "mrr": 0.027143237404273997
+          },
+          "held_out_mean_window_weights": null
+        },
+        {
+          "fold": 2,
+          "n_train": 4108,
+          "n_test": 1027,
+          "parameter_count": 174070,
+          "best_epoch": 8,
+          "held_out": {
+            "auc_roc": 0.633194572156399,
+            "pairwise_accuracy": 0.5933858267716535,
+            "top_10": 0.034079844206426485,
+            "top_50": 0.16358325219084713,
+            "mrr": 0.020414699541650583,
+            "n_queries": 1027
+          },
+          "source_mean": {
+            "auc_roc": 0.6709813443326873,
+            "pairwise_accuracy": 0.6448638920134984,
+            "top_10": 0.042565029906802054,
+            "top_50": 0.20406176102378631,
+            "mrr": 0.027094201860244194
+          },
+          "held_out_mean_window_weights": null
+        },
+        {
+          "fold": 3,
+          "n_train": 4108,
+          "n_test": 1027,
+          "parameter_count": 174070,
+          "best_epoch": 20,
+          "held_out": {
+            "auc_roc": 0.5968520666303181,
+            "pairwise_accuracy": 0.5824251968503937,
+            "top_10": 0.023369036027263874,
+            "top_50": 0.14216163583252192,
+            "mrr": 0.018015618934814934,
+            "n_queries": 1027
+          },
+          "source_mean": {
+            "auc_roc": 0.646688213698363,
+            "pairwise_accuracy": 0.6296377952755906,
+            "top_10": 0.05508415634997914,
+            "top_50": 0.21226874391431355,
+            "mrr": 0.02940608408111126
+          },
+          "held_out_mean_window_weights": null
+        },
+        {
+          "fold": 4,
+          "n_train": 4108,
+          "n_test": 1027,
+          "parameter_count": 174070,
+          "best_epoch": 5,
+          "held_out": {
+            "auc_roc": 0.5719858874793129,
+            "pairwise_accuracy": 0.5485354330708662,
+            "top_10": 0.02531645569620253,
+            "top_50": 0.12950340798442064,
+            "mrr": 0.017330422742299387,
+            "n_queries": 1027
+          },
+          "source_mean": {
+            "auc_roc": 0.6627354252908002,
+            "pairwise_accuracy": 0.6390641169853769,
+            "top_10": 0.044234246765892334,
+            "top_50": 0.19390735846432047,
+            "mrr": 0.025738495714300962
+          },
+          "held_out_mean_window_weights": null
+        },
+        {
+          "fold": 5,
+          "n_train": 4108,
+          "n_test": 1027,
+          "parameter_count": 174070,
+          "best_epoch": 7,
+          "held_out": {
+            "auc_roc": 0.5842047144091644,
+            "pairwise_accuracy": 0.563748031496063,
+            "top_10": 0.024342745861733205,
+            "top_50": 0.18111002921129504,
+            "mrr": 0.017024019734054235,
+            "n_queries": 1027
+          },
+          "source_mean": {
+            "auc_roc": 0.65500556430254,
+            "pairwise_accuracy": 0.6379752530933633,
+            "top_10": 0.04868549172346641,
+            "top_50": 0.22005842259006814,
+            "mrr": 0.028716998616980943
+          },
+          "held_out_mean_window_weights": null
+        }
+      ],
+      "held_out_mean": {
+        "auc_roc": 0.5953452542360027,
+        "pairwise_accuracy": 0.5753133858267716,
+        "top_10": 0.027848101265822784,
+        "top_50": 0.15326192794547225,
+        "mrr": 0.01835785388343819
+      }
+    }
+  }
+}

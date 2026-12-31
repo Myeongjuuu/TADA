@@ -11,6 +11,8 @@
 !/results/multiwindow_srm_all/
 !/results/multiwindow_srm_sub03/
 !/results/pca_alignment_baselines/
+!/results/short_only_control/
+!/results/multiscale_fusion/
 !/results/heldout_significance.json
 !/results/figures/
 /results/figures/*

@@ -37,7 +37,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--results-root',type=Path,default=Path(__file__).resolve().parents[1]/'results')
     args = parser.parse_args()
-    variants = {'medium':'matched_direct_combined','long':'matched_long_combined','multi':'multiwindow_combined'}
+    variants = {'medium':'matched_direct_combined','long':'matched_long_combined','multi':'multiscale_fusion_combined'}
     auc = {method:[read(args.results_root,method,s)['variants'][variant]['held_out_mean']['auc_roc']
                    for s in SUBJECTS] for method,variant in variants.items()}
     comparisons = [('medium','long'),('long','multi'),('medium','multi')]

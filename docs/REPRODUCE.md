@@ -33,7 +33,7 @@ Use `--source-root`, `--electrode-file` and `--cache-root` on the runner to
 reuse external data and cache directories. `--cache-root` denotes the parent
 directory containing the three caches above.
 
-## 2. Figure 1
+## 2. Lag-resolved encoding (Section II-A)
 
 ```bash
 python scripts/run_experiments.py --stage figure
@@ -53,7 +53,7 @@ python scripts/plot_lag_resolved_encoding_svg.py --output results/figures/refere
 
 The SVG script also accepts `--results-dir results/lag_encoding` for a new run.
 
-## 3. Train and evaluate the seven table methods
+## 3. Train and evaluate the eight table methods
 
 ```bash
 python scripts/run_experiments.py --stage decoding --device cuda
@@ -63,7 +63,8 @@ Or run one stage at a time:
 
 ```bash
 python scripts/run_experiments.py --stage pca
-python scripts/run_experiments.py --stage srm-cnn
+python scripts/run_experiments.py --stage srm
+python scripts/run_experiments.py --stage short
 python scripts/run_experiments.py --stage medium
 python scripts/run_experiments.py --stage long
 python scripts/run_experiments.py --stage multi
@@ -77,8 +78,14 @@ Default target PCA is 50 components, SRM dimensionality is five with 100
 iterations, maximum epochs is 100, patience is ten, and seed is zero.
 
 EGR trains/evaluates the base decoder and ridge encoder in the same run.
-Source validation selects ridge alpha and fusion weight. Re-ranking does not
-update decoder weights.
+Both scores are z-scored per query before the weighted sum. Source validation
+selects ridge alpha and fusion weight. Re-ranking does not update decoder weights.
+
+The runner enables deterministic kernels (`TADA_DETERMINISTIC=1`,
+`CUBLAS_WORKSPACE_CONFIG=:4096:8`). Set both when calling a script directly.
+Results can still differ between GPUs and library versions. Resuming into an EGR
+output made with another decoder or score mode raises an error; use a new
+`--output-root`.
 
 For a small execution check after cache preparation:
 
@@ -91,8 +98,7 @@ results. Full evaluation uses all eight held-out configurations and five folds.
 
 ## 4. Tables and statistical tests
 
-Recompute the included reference tables and check all 140 printed mean/SD
-values against the manuscript:
+Recompute the included reference tables and check all 160 mean/SD values:
 
 ```bash
 python scripts/summarize_paper.py --check-manuscript
@@ -106,7 +112,7 @@ python scripts/analyze_statistics.py --results-root results
 ```
 
 `--layout reference` is the default and reads the included reference result
-directories. `--layout run` reads the new `pca`, `srm_cnn`, `medium`, `long`,
+directories. `--layout run` reads the new `pca`, `srm_cnn`, `short`, `medium`, `long`,
 `multi` and `egr` directories. The two layouts are never mixed.
 
 Each source result is averaged across source participants and folds within

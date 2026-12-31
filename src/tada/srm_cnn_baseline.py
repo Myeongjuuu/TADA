@@ -1,8 +1,8 @@
-"""SRM-CNN baseline and shared cross-subject evaluation utilities.
+"""SRM baseline (temporal CNN decoder) and shared cross-subject evaluation utilities.
 
 The SRM stage follows the public Bhattacharjee et al. implementation:
 BrainIAK SRM, five shared features, and subject-specific projection of a
-held-out participant. The direct temporal CNN is the paper's SRM-CNN baseline.
+held-out participant. The direct temporal CNN is the paper's SRM baseline.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import random
 from pathlib import Path
 
@@ -68,6 +69,11 @@ def set_seed(seed: int) -> None:
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+    if os.environ.get("TADA_DETERMINISTIC") == "1":
+        # Opt-in reproducibility; CUDA also needs CUBLAS_WORKSPACE_CONFIG=:4096:8.
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+        torch.use_deterministic_algorithms(True)
 
 
 def device_for(name: str) -> torch.device:
@@ -210,7 +216,7 @@ def standardize_shared(projected: dict[str, np.ndarray], sources: list[str], tra
 
 def build_model(variant: str, channels: int, bins: int, output_dim: int, args: argparse.Namespace, device: torch.device) -> nn.Module:
     if variant != "direct":
-        raise ValueError(f"Unknown SRM-CNN baseline: {variant}")
+        raise ValueError(f"Unknown SRM baseline: {variant}")
     return TemporalConvEncoder(channels, output_dim, hidden_dim=args.hidden_dim, depth=3, dropout=args.dropout).to(device)
 
 

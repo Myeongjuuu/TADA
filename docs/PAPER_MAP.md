@@ -5,13 +5,14 @@ Re-ranking for ECoG-to-Text Semantic Decoding**.
 
 | Paper item | Entry point | Included reference results |
 |---|---|---|
-| Figure 1: GPT-2 lag encoding | `run_lag_resolved_encoding.py`, `plot_lag_resolved_encoding.py` | `lag_resolved_semantic_encoding/` |
+| Section II-A: lag-resolved encoding | `run_lag_resolved_encoding.py`, `plot_lag_resolved_encoding.py` | `lag_resolved_semantic_encoding/` |
 | PCA / PCA+HA | `run_pca_alignment_baselines.py` | `pca_alignment_baselines/`, variants `pca`, `pca_ha` |
-| SRM-CNN | `run_srm_cnn_baseline.py` | `heo2026_srm_cnn_baseline_all/`, variant `direct` |
-| Medium | `run_multiwindow_srm.py` | `multiwindow_srm_all/`, variant `matched_direct_combined` |
+| SRM | `run_srm_cnn_baseline.py` | `heo2026_srm_cnn_baseline_all/`, variant `direct` |
+| Short-only | `run_multiwindow_srm.py` | `short_only_control/`, variant `matched_short_combined` |
+| Medium-only | `run_multiwindow_srm.py` | `multiwindow_srm_all/`, variant `matched_direct_combined` |
 | Long-only | `run_multiwindow_srm.py` | `matched_long_control/`, variant `matched_long_combined` |
-| Multi-scale | `run_multiwindow_srm.py` | `multiwindow_srm_all/`, variant `multiwindow_combined` |
-| Multi+EGR | `run_encoding_guided_rerank.py` | `encoding_guided_rerank/` |
+| Multi-scale (w/o EGR) | `run_multiwindow_srm.py` | `multiscale_fusion/`, variant `multiscale_fusion_combined` |
+| TADA (w/ EGR) | `run_encoding_guided_rerank.py` | `encoding_guided_rerank/` |
 | Table aggregation and paired tests | `summarize_paper.py` | `reports/paper_tables.md`, `reports/paired_tests.json` |
 | Paired tests on new runs | `analyze_statistics.py` | generated `results/statistics.json` |
 
@@ -21,23 +22,31 @@ the output directories listed in the README.
 
 ## Implementation
 
-* `src/tada/models.py`: residual temporal encoder and adaptive window fusion.
+* `src/tada/models.py`: residual temporal encoder; `MultiScaleFusionDecoder` is
+  the multi-scale temporal fusion decoder and `MultiWindowTemporalEncoder` the softmax-gate control.
 * `src/tada/losses.py`: semantic hard-negative mining and ranking loss.
 * `src/tada/srm_cnn_baseline.py`: SRM projection, preprocessing, retrieval
-  metrics and SRM-CNN baseline.
-* `src/tada/multiwindow_srm.py`: window-specific projection and decoder training.
+  metrics and SRM baseline.
+* `src/tada/multiwindow_srm.py`: window-specific projection, alignment-reliability
+  descriptors and decoder training.
+* `scripts/run_encoding_guided_rerank.py`: ridge encoder and z-scored re-ranking.
 
 ## Reference result conventions
 
-* Medium and Multi-scale use `multiwindow_srm_sub03/sub-03/summary.json` for
+* Medium-only uses `multiwindow_srm_sub03/sub-03/summary.json` for
   participant 03 and `multiwindow_srm_all/` for the other seven configurations.
 * Some reference summaries omit top-level source means. `summarize_paper.py`
   obtains these from the five per-fold `source_mean` dictionaries.
-* Long-only corresponds to `matched_long_combined`; SRM-CNN corresponds to
+* Long-only corresponds to `matched_long_combined`; SRM corresponds to
   `direct`.
+* `multiwindow_combined` entries in `multiwindow_srm_all/` and
+  `multiwindow_srm_sub03/`, and `heldout_significance.json`, are results of the earlier softmax-gate decoder.
+  They are retained for comparison and do not enter the current tables.
+* `multiscale_fusion/` and the `held_out_base` rows of `encoding_guided_rerank/` come from separate
+  deterministic runs with matching metrics.
 * EGR significance pairs `held_out_base_mean` and `held_out_egr_mean` from the
   same run.
 * Reference JSON files contain configurations and fold metrics. Validation
   histories and machine-specific absolute paths are omitted.
-* `configs/manuscript_tables.json` contains the 140 printed means and sample
-  SDs used to check Tables I and II.
+* `configs/manuscript_tables.json` contains the 160 means and sample SDs
+  printed in Tables I-III, with shared rows stored once.

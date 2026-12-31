@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train and evaluate the SRM-CNN baseline."""
+"""Train and evaluate the SRM baseline."""
 
 import sys
 from pathlib import Path

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild Tables I/II and paired tests from saved metrics (standard library only)."""
+"""Rebuild Tables I-III and paired tests from saved metrics (standard library only)."""
 from __future__ import annotations
 
 import argparse
@@ -14,15 +14,16 @@ METRICS = ('auc_roc', 'pairwise_accuracy', 'top_10', 'top_50', 'mrr')
 METHODS = {
     'PCA': ('pca_alignment_baselines', 'pca'),
     'PCA+HA': ('pca_alignment_baselines', 'pca_ha'),
-    'SRM-CNN': ('heo2026_srm_cnn_baseline_all', 'direct'),
-    'Medium': ('multiwindow_srm_all', 'matched_direct_combined'),
+    'SRM': ('heo2026_srm_cnn_baseline_all', 'direct'),
+    'Short-only': ('short_only_control', 'matched_short_combined'),
+    'Medium-only': ('multiwindow_srm_all', 'matched_direct_combined'),
     'Long-only': ('matched_long_control', 'matched_long_combined'),
-    'Multi-scale': ('multiwindow_srm_all', 'multiwindow_combined'),
-    'Multi+EGR': ('encoding_guided_rerank', None),
+    'Multi-scale': ('multiscale_fusion', 'multiscale_fusion_combined'),
+    'TADA': ('encoding_guided_rerank', None),
 }
 RUN_DIRECTORIES = {
-    'PCA': 'pca', 'PCA+HA': 'pca', 'SRM-CNN': 'srm_cnn',
-    'Medium': 'medium', 'Long-only': 'long', 'Multi-scale': 'multi', 'Multi+EGR': 'egr',
+    'PCA': 'pca', 'PCA+HA': 'pca', 'SRM': 'srm_cnn', 'Short-only': 'short',
+    'Medium-only': 'medium', 'Long-only': 'long', 'Multi-scale': 'multi', 'TADA': 'egr',
 }
 
 
@@ -101,7 +102,7 @@ def main():
                 if args.check_manuscript:
                     for actual, saved in zip((avg,sd), expected[section][method][metric]):
                         if abs(actual-saved) > 0.5*10**(-digits)+1e-10:
-                            raise AssertionError(f'Manuscript mismatch: {section}/{method}/{metric}: {actual} vs {saved}')
+                            raise AssertionError(f'Table mismatch: {section}/{method}/{metric}: {actual} vs {saved}')
                         checked += 1
             table.append(cells)
         markdown += [f'## {section}', '', '| '+' | '.join(table[0])+' |',
@@ -113,19 +114,19 @@ def main():
             writer.writerow(['method','metric','mean','sample_sd','n_configurations'])
             writer.writerows(numeric)
     held = {method:[row['auc_roc'] for row in rows] for method,rows in values['held_out'].items()}
-    comparisons = [('Medium','Long-only'),('Long-only','Multi-scale'),('Medium','Multi-scale')]
+    comparisons = [('Medium-only','Long-only'),('Long-only','Multi-scale'),('Medium-only','Multi-scale')]
     tests = {f'{b} minus {a}':sign_flip(held[a],held[b]) for a,b in comparisons}
     ordered = sorted(tests, key=lambda k:tests[k]['exact_two_sided_p'])
     running = 0
     for rank,name in enumerate(ordered):
         running = max(running, (len(ordered)-rank)*tests[name]['exact_two_sided_p'])
         tests[name]['holm_p_across_3_auc_tests'] = min(1,running)
-    # Pair EGR against its own base decoder evaluation, as in the manuscript.
+    # Pair EGR against its own base decoder evaluation.
     egr_directory = 'egr' if args.layout == 'run' else 'encoding_guided_rerank'
     base = [read(args.results_root,egr_directory,s)['held_out_base_mean']['auc_roc'] for s in SUBJECTS]
-    tests['EGR minus same-run base'] = sign_flip(base,held['Multi+EGR'])
+    tests['EGR minus same-run base'] = sign_flip(base,held['TADA'])
     if args.check_manuscript:
-        for name in ('Long-only minus Medium','Multi-scale minus Medium'):
+        for name in ('Long-only minus Medium-only','Multi-scale minus Long-only','Multi-scale minus Medium-only'):
             assert round(tests[name]['holm_p_across_3_auc_tests'],4) == .0234
         assert round(tests['EGR minus same-run base']['exact_two_sided_p'],4) == .0078
     (args.output_dir/'paper_tables.md').write_text('\n'.join(markdown),encoding='utf-8')
@@ -133,7 +134,7 @@ def main():
     print('\n'.join(markdown))
     print(json.dumps(tests,indent=2))
     if args.check_manuscript:
-        print(f'PASS: {checked} manuscript mean/SD cells and the reported AUC p-values.')
+        print(f'PASS: {checked} reference mean/SD values and AUC p-values.')
 
 
 if __name__ == '__main__':

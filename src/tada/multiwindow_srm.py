@@ -30,12 +30,73 @@ from .srm_cnn_baseline import (
     target_pca,
     unit,
 )
-from .models import MultiWindowTemporalEncoder, TemporalConvEncoder
+from .models import MultiWindowTemporalEncoder, MultiScaleFusionDecoder, TemporalConvEncoder
 from .losses import hard_negative_loss, mine_hard_negatives
 
 
 WINDOWS = ("short", "medium", "long")
-VARIANTS = ("matched_direct_combined", "matched_long_combined", "multiwindow_combined")
+# TADA's decoder; multiwindow_combined is the softmax-gate fusion control.
+TADA_VARIANT = "multiscale_fusion_combined"
+VARIANTS = (
+    "matched_short_combined", "matched_direct_combined", "matched_long_combined",
+    "multiwindow_combined", TADA_VARIANT,
+)
+
+
+def alignment_reliability(
+    projected: dict[str, np.ndarray], sources: list[str], train: np.ndarray,
+) -> dict[str, np.ndarray]:
+    """Per-participant, per-window inter-subject consistency in SRM space.
+
+    Correlate each participant's projected outer-training responses with the
+    mean response of the *other source* participants to the same words, per
+    SRM feature and bin, then average within each window. No text targets or
+    test words are used. Descriptors are z-scored with source statistics only.
+    """
+    raw = {}
+    for subject, values in projected.items():
+        others = [name for name in sources if name != subject]
+        x = values[train].astype(np.float64)  # [word, window, feature, bin]
+        reference = np.mean([projected[name][train] for name in others], axis=0)
+        x = x - x.mean(0)
+        reference = reference - reference.mean(0)
+        correlation = (x * reference).sum(0) / (
+            np.sqrt((x ** 2).sum(0) * (reference ** 2).sum(0)) + 1e-12
+        )
+        raw[subject] = correlation.reshape(len(correlation), -1).mean(1)
+    stack = np.stack([raw[name] for name in sources])
+    mean, std = stack.mean(0), np.maximum(stack.std(0), 1e-3)
+    return {
+        subject: ((value - mean) / std).astype(np.float32)
+        for subject, value in raw.items()
+    }
+
+
+def set_active_subject(model: nn.Module, subject: str) -> None:
+    """Tell a reliability-routed decoder whose responses are being decoded."""
+    if isinstance(model, MultiScaleFusionDecoder):
+        model.active_subject = subject
+
+
+def reliability_report(model: MultiScaleFusionDecoder) -> dict[str, list[float]]:
+    return {name: value[0].tolist() for name, value in model.reliability_table.items()}
+
+
+def predict_subject(
+    model: nn.Module, values: np.ndarray, subject: str, device: torch.device,
+) -> np.ndarray:
+    set_active_subject(model, subject)
+    return predict(model, values, 512, device)
+
+
+def add_fusion_arguments(parser: argparse.ArgumentParser) -> None:
+    """Options of the reliability-routed mixture-of-experts decoder."""
+    parser.add_argument("--moe-experts", type=int, default=6)
+    parser.add_argument("--moe-top-k", type=int, default=2)
+    parser.add_argument("--moe-aux-weight", type=float, default=0.01,
+                        help="Weight of the expert load-balance loss.")
+    parser.add_argument("--reliability-dropout", type=float, default=0.2,
+                        help="Per-sample probability of zeroing the reliability descriptor.")
 
 
 def parse_args() -> argparse.Namespace:
@@ -87,6 +148,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--temperature", type=float, default=0.07)
     parser.add_argument("--hard-negatives", type=int, default=32)
     parser.add_argument("--ranking-weight", type=float, default=0.1)
+    add_fusion_arguments(parser)
     parser.add_argument(
         "--neural-ridge-alpha", type=float, default=10.0,
         help="Ridge penalty for train-only text-to-SRM encoding used to mine neural hard negatives.",
@@ -188,7 +250,7 @@ def project_windows(
 
 
 def windows_needed(variants: list[str]) -> tuple[str, ...]:
-    if any(variant.startswith("multiwindow_") for variant in variants):
+    if any(variant.startswith(("multiwindow_", "multiscale_")) for variant in variants):
         return WINDOWS
     needed = []
     if any("long" in variant for variant in variants):
@@ -244,6 +306,12 @@ def build_decoder(
             channels, output_dim, hidden_dim, args.dropout,
             window_index=WINDOWS.index(window_name),
         )
+    elif variant == TADA_VARIANT:
+        model = MultiScaleFusionDecoder(
+            channels, output_dim, n_windows=len(WINDOWS),
+            hidden_dim=args.hidden_dim, depth=3, dropout=args.dropout,
+            num_experts=args.moe_experts, top_k=args.moe_top_k,
+        )
     else:
         model = MultiWindowTemporalEncoder(
             channels, output_dim, n_windows=len(WINDOWS),
@@ -291,7 +359,7 @@ def validation_score(
     scores = []
     for subject in sources:
         row = metrics(
-            predict(model, projected[subject][validation], 512, device),
+            predict_subject(model, projected[subject][validation], subject, device),
             target[validation], labels[validation], batch_size,
         )
         scores.append(row["mrr"])
@@ -330,11 +398,23 @@ def fit_decoder(
         model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay
     )
     generator = torch.Generator().manual_seed(seed)
+    tensors = [
+        torch.from_numpy(train_x), torch.from_numpy(train_y),
+        torch.from_numpy(local_index),
+    ]
+    reliability_routed = isinstance(model, MultiScaleFusionDecoder)
+    if reliability_routed:
+        model.reliability_table = {
+            name: torch.from_numpy(value).unsqueeze(0)
+            for name, value in alignment_reliability(projected, sources, train).items()
+        }
+        # Rows of train_x are source blocks in `sources` order.
+        tensors.append(torch.cat([
+            model.reliability_table[name].expand(len(core), -1) for name in sources
+        ]))
+    dropout_generator = torch.Generator().manual_seed(seed + 7)
     loader = DataLoader(
-        TensorDataset(
-            torch.from_numpy(train_x), torch.from_numpy(train_y),
-            torch.from_numpy(local_index),
-        ),
+        TensorDataset(*tensors),
         batch_size=args.batch_size, shuffle=True, generator=generator,
     )
     best_state, best_epoch, best_score, stale = None, 1, -np.inf, 0
@@ -343,10 +423,19 @@ def fit_decoder(
     for epoch in range(1, args.epochs + 1):
         model.train()
         losses, point_losses, ranking_losses = [], [], []
-        for batch_x, batch_y, batch_local in loader:
+        for batch in loader:
+            batch_x, batch_y, batch_local = batch[:3]
             batch_x, batch_y = batch_x.to(device), batch_y.to(device)
             batch_local = batch_local.to(device)
-            prediction = model(batch_x)
+            if reliability_routed:
+                reliability = batch[3].clone()
+                hidden = torch.rand(
+                    len(reliability), generator=dropout_generator
+                ) < args.reliability_dropout
+                reliability[hidden] = 0.0  # the average source participant
+                prediction = model(batch_x, reliability=reliability.to(device))
+            else:
+                prediction = model(batch_x)
             point = objective(prediction, batch_y)
             if combined:
                 negatives = target_bank[hard_index_tensor[batch_local]]
@@ -357,6 +446,8 @@ def fit_decoder(
                     prediction, batch_y, negatives, args.temperature
                 )
                 loss = point + args.ranking_weight * ranking
+                if reliability_routed:
+                    loss = loss + args.moe_aux_weight * model.load_balance_loss
             else:
                 ranking = prediction.new_zeros(())
                 loss = point
@@ -473,12 +564,12 @@ def run_held_out(
                 args, device, seed,
             )
             held_metrics = metrics(
-                predict(model, projected[held][test], 512, device),
+                predict_subject(model, projected[held][test], held, device),
                 target[test], test_labels, args.batch_size,
             )
             source_rows = [
                 metrics(
-                    predict(model, projected[subject][test], 512, device),
+                    predict_subject(model, projected[subject][test], subject, device),
                     target[test], test_labels, args.batch_size,
                 )
                 for subject in sources
@@ -496,6 +587,8 @@ def run_held_out(
                     model, projected[held][test], device
                 ),
             }
+            if isinstance(model, MultiScaleFusionDecoder):
+                row["alignment_reliability"] = reliability_report(model)
             report["variants"][variant]["folds"].append(row)
             print(json.dumps({
                 "variant": variant,

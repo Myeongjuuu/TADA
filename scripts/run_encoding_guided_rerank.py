@@ -5,6 +5,8 @@ The base decoder predicts a contextual text embedding from ECoG.  EGR adds a
 second, train-only check: a ridge encoder predicts the expected SRM trajectory
 for every candidate text embedding.  Candidate rankings combine the normal
 brain-to-text cosine score and agreement with that expected neural trajectory.
+By default both terms are z-scored over candidates for each query before the
+weighted sum, so the fusion weight acts on a common scale.
 All ridge strength and fusion-weight selection uses source-subject validation
 data only; the held-out participant is never used for model selection.
 """
@@ -23,11 +25,18 @@ from sklearn.model_selection import KFold
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tada.srm_cnn_baseline import (  # noqa: E402
-    SUBJECTS, device_for, mean_metrics, predict, target_pca, unit,
+    SUBJECTS, device_for, mean_metrics, target_pca, unit,
 )
 from tada.multiwindow_srm import (  # noqa: E402
-    WINDOWS, fit_decoder, load_multiwindow_data, project_windows,
+    TADA_VARIANT, WINDOWS, add_fusion_arguments, fit_decoder, load_multiwindow_data,
+    predict_subject, project_windows, reliability_report,
 )
+
+# Fusion-weight grids searched on source validation for each score combination.
+FUSION_WEIGHTS = {
+    "zscore": [0.0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0],
+    "raw": [0.0, 0.05, 0.1, 0.2, 0.4, 0.8],
+}
 
 
 def parse_args() -> argparse.Namespace:
@@ -56,8 +65,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--validation-fraction", type=float, default=0.1)
     parser.add_argument("--ridge-alphas", nargs="+", type=float,
                         default=[0.1, 1.0, 10.0, 100.0])
+    parser.add_argument("--score-mode", choices=tuple(FUSION_WEIGHTS), default="zscore",
+                        help="zscore: standardize both terms per query; raw: add cosine scores directly.")
     parser.add_argument("--fusion-weights", nargs="+", type=float,
-                        default=[0.0, 0.05, 0.1, 0.2, 0.4, 0.8])
+                        help="Default: the grid defined for --score-mode.")
+    parser.add_argument("--decoder-variant", choices=(TADA_VARIANT, "multiwindow_combined"),
+                        default=TADA_VARIANT)
+    add_fusion_arguments(parser)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--max-words", type=int)
@@ -65,6 +79,8 @@ def parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if not set(args.held_out_subjects).issubset(set(args.subjects)):
         parser.error("every held-out subject must be in --subjects")
+    if args.fusion_weights is None:
+        args.fusion_weights = FUSION_WEIGHTS[args.score_mode]
     if any(value < 0 for value in args.fusion_weights):
         parser.error("fusion weights must be non-negative")
     return args
@@ -112,13 +128,15 @@ def trajectory(values: np.ndarray) -> np.ndarray:
     return values.reshape(len(values), -1).astype(np.float32, copy=False)
 
 
-def score_matrix(predicted_text: np.ndarray, observed: np.ndarray,
-                 candidate_text: np.ndarray, candidate_trajectory: np.ndarray,
-                 weight: float) -> np.ndarray:
-    semantic = unit(predicted_text) @ unit(candidate_text).T
-    if weight == 0:
-        return semantic
-    neural = unit(observed) @ unit(candidate_trajectory).T
+def zscore_rows(scores: np.ndarray) -> np.ndarray:
+    return (scores - scores.mean(1, keepdims=True)) / (scores.std(1, keepdims=True) + 1e-8)
+
+
+def combine_scores(semantic: np.ndarray, neural: np.ndarray, mode: str,
+                   weight: float) -> np.ndarray:
+    """Combine brain-to-text and text-to-neural [query, candidate] cosine scores."""
+    if mode == "zscore":
+        return zscore_rows(semantic) + weight * zscore_rows(neural)
     return semantic + weight * neural
 
 
@@ -131,21 +149,24 @@ def fit_forward_encoder(target: np.ndarray, projected: dict[str, np.ndarray],
 
 def choose_hyperparameters(model, projected, target, sources, core, validation,
                            labels, args, device):
-    validation_prediction = {
-        subject: predict(model, projected[subject][validation], 512, device)
+    semantic = {
+        subject: unit(predict_subject(model, projected[subject][validation], subject, device))
+        @ unit(target[validation]).T
         for subject in sources
     }
     best = (-np.inf, args.ridge_alphas[0], args.fusion_weights[0])
     for alpha in args.ridge_alphas:
         forward = fit_forward_encoder(target, projected, sources, core, alpha)
         expected = forward.predict(target[validation]).astype(np.float32)
+        neural = {
+            subject: unit(trajectory(projected[subject][validation])) @ unit(expected).T
+            for subject in sources
+        }
         for weight in args.fusion_weights:
-            rows = [metrics_from_scores(
-                score_matrix(validation_prediction[subject], trajectory(projected[subject][validation]),
-                             target[validation], expected, weight),
+            score = float(np.mean([metrics_from_scores(
+                combine_scores(semantic[subject], neural[subject], args.score_mode, weight),
                 labels[validation], args.batch_size,
-            ) for subject in sources]
-            score = float(np.mean([row["mrr"] for row in rows]))
+            )["mrr"] for subject in sources]))
             if score > best[0]:
                 best = (score, alpha, weight)
     return best
@@ -156,7 +177,8 @@ def run_subject(held_value, words, raw_target, ecog, args, device) -> None:
     sources = [name for name in ecog[WINDOWS[0]] if name != held]
     output = args.output_root / held / "summary.json"
     report = {"method": "Encoding-guided reciprocal re-ranking (EGR)",
-              "protocol": {"base_decoder": "multi-window combined retrieval loss",
+              "protocol": {"base_decoder": args.decoder_variant,
+                           "score_mode": args.score_mode,
                            "forward_encoder": "source-trained ridge: text embedding to flattened SRM trajectory",
                            "selection": "ridge alpha and fusion weight selected on source validation only",
                            "held_out_used_for_training_or_selection": False},
@@ -165,7 +187,12 @@ def run_subject(held_value, words, raw_target, ecog, args, device) -> None:
               "held_out_subject": held, "source_subjects": sources,
               "n_words": len(words), "folds": []}
     if output.exists() and not args.overwrite:
-        report = json.loads(output.read_text(encoding="utf-8"))
+        saved = json.loads(output.read_text(encoding="utf-8"))
+        for key in ("base_decoder", "score_mode"):
+            if saved["protocol"].get(key) != report["protocol"][key]:
+                raise ValueError(f"{output} was produced with a different {key}; "
+                                 "use a new --output-root or --overwrite")
+        report = saved
     labels = np.asarray(words["word"].astype(str))
     splits = list(KFold(args.outer_folds, shuffle=False).split(words))
     for fold_index, (train, test) in enumerate(splits, 1):
@@ -176,7 +203,7 @@ def run_subject(held_value, words, raw_target, ecog, args, device) -> None:
         projected = project_windows(ecog, sources, held, train, args.srm_features,
                                     args.srm_iterations, required_windows=WINDOWS)
         target = target_pca(raw_target, train, args.target_components, seed)
-        model, best_epoch, history = fit_decoder("multiwindow_combined", projected, target,
+        model, best_epoch, history = fit_decoder(args.decoder_variant, projected, target,
                                                   np.unique(labels, return_inverse=True)[1].astype(np.int64),
                                                   sources, train, args, device, seed)
         validation_count = max(1, round(len(train) * args.validation_fraction))
@@ -187,10 +214,10 @@ def run_subject(held_value, words, raw_target, ecog, args, device) -> None:
         expected = forward.predict(target[test]).astype(np.float32)
         rows = {}
         for subject in [held] + sources:
-            predicted = predict(model, projected[subject][test], 512, device)
-            observed = trajectory(projected[subject][test])
-            base_scores = score_matrix(predicted, observed, target[test], expected, 0.0)
-            egr_scores = score_matrix(predicted, observed, target[test], expected, weight)
+            predicted = predict_subject(model, projected[subject][test], subject, device)
+            base_scores = unit(predicted) @ unit(target[test]).T
+            neural_scores = unit(trajectory(projected[subject][test])) @ unit(expected).T
+            egr_scores = combine_scores(base_scores, neural_scores, args.score_mode, weight)
             rows[subject] = {"base": metrics_from_scores(base_scores, labels[test], args.batch_size),
                              "egr": metrics_from_scores(egr_scores, labels[test], args.batch_size)}
         row = {"fold": fold_index, "n_train": len(train), "n_test": len(test),
@@ -200,6 +227,8 @@ def run_subject(held_value, words, raw_target, ecog, args, device) -> None:
                "held_out_egr": rows[held]["egr"],
                "source_base": mean_metrics([rows[name]["base"] for name in sources]),
                "source_egr": mean_metrics([rows[name]["egr"] for name in sources])}
+        if args.decoder_variant == TADA_VARIANT:
+            row["alignment_reliability"] = reliability_report(model)
         report["folds"].append(row)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

@@ -6,6 +6,18 @@ Reciprocal Re-ranking for ECoG-to-Text Semantic Decoding**.
 This repository provides data preparation, lag-resolved GPT-2 encoding,
 SRM alignment, model training, and source/held-out participant evaluation.
 
+## Method
+
+1. **Alignment.** Short (+25 to +275 ms), medium (-162.5 to +462.5 ms) and long
+   (-600 to +900 ms) responses are projected by train-only SRM.
+2. **Multi-scale temporal fusion decoder.** A shared temporal encoder embeds each window. A sparse
+   mixture of six experts (top-2) decodes the concatenated embeddings. Routing
+   uses the response and a per-scale, label-free *alignment-reliability* descriptor: each
+   participant's per-window correlation with the source-participant average.
+3. **Encoding-guided reciprocal re-ranking (EGR).** A ridge model predicts the neural response
+   to each candidate. Brain-to-text and text-to-neural scores are z-scored per
+   query, then summed with a weight selected on source validation data.
+
 ## Install
 
 Use Linux/WSL with Python 3.10-3.12. Install a PyTorch build matching your GPU,
@@ -48,26 +60,32 @@ their upstream license and attribution requirements.
 ## Run the paper experiments
 
 ```bash
-# Figure 1: lag-resolved encoding and its plot
+# Section II-A: lag-resolved encoding analysis and its plot
 python scripts/run_experiments.py --stage figure
 
-# Tables I/II: train and evaluate every decoding method
+# Tables I-III: train and evaluate every decoding method
 python scripts/run_experiments.py --stage decoding --device cuda
 ```
 
-Select an individual method with `--stage pca`, `srm-cnn`, `medium`, `long`,
+Select an individual method with `--stage pca`, `srm`, `short`, `medium`, `long`,
 `multi`, or `egr`. `--stage all` performs preparation, the figure analysis, and
 all decoding experiments sequentially. `--dry-run` prints commands without
 executing them or writing files.
 
-| Paper column | Stage | Variant | Generated output |
+| Paper method | Stage | Variant | Generated output |
 |---|---|---|---|
 | PCA / PCA+HA | `pca` | `pca` / `pca_ha` | `results/pca/` |
-| SRM-CNN | `srm-cnn` | `direct` | `results/srm_cnn/` |
-| Medium | `medium` | `matched_direct_combined` | `results/medium/` |
+| SRM | `srm` | `direct` | `results/srm_cnn/` |
+| Short-only | `short` | `matched_short_combined` | `results/short/` |
+| Medium-only | `medium` | `matched_direct_combined` | `results/medium/` |
 | Long-only | `long` | `matched_long_combined` | `results/long/` |
-| Multi-scale | `multi` | `multiwindow_combined` | `results/multi/` |
-| Multi+EGR | `egr` | base decoder + ridge re-ranking | `results/egr/` |
+| Multi-scale (w/o EGR) | `multi` | `multiscale_fusion_combined` | `results/multi/` |
+| TADA (w/ EGR) | `egr` | multi-scale decoder + z-scored ridge re-ranking | `results/egr/` |
+
+The optional `--stage multi-gate` trains the softmax-gate fusion control
+(`multiwindow_combined`), which earlier versions of this repository used as the
+multi-scale decoder. To reproduce the earlier EGR, run
+`run_encoding_guided_rerank.py --decoder-variant multiwindow_combined --score-mode raw`.
 
 Every method evaluates eight held-out configurations: 01, 03, 04, 05, 06, 07,
 08, 09. Each configuration trains the decoder on the other seven participants.
@@ -79,7 +97,7 @@ and `held_out_mean`.
 
 Defaults: five chronological folds, target PCA50, SRM k=5/100 iterations,
 seed 0, maximum 100 epochs, patience 10, batch size 32, source validation 0.1.
-Medium/long/multi use the combined point-wise and hard-negative ranking loss.
+Short/medium/long/multi use the combined point-wise and hard-negative ranking loss.
 PCA and PCA+HA use the matched medium-window decoder. EGR's entry point trains
 and evaluates its base decoder in the same run; ridge alpha and score weight
 are selected on source validation data. Re-ranking does not update the decoder.
@@ -99,7 +117,7 @@ It is not needed to train or evaluate models.
 ## Reference results and tables
 
 Selected reference configurations and fold metrics are included under
-`results/`, with generated paper tables in `reports/`. Check all 140 printed
+`results/`, with generated tables in `reports/`. Check all 160 tabulated
 means and sample SDs without downloading data or installing scientific packages:
 
 ```bash
@@ -133,10 +151,10 @@ participant. Full paper runs omit the debugging limits.
 ## Code
 
 ```text
-src/tada/models.py              residual temporal encoder and adaptive fusion
+src/tada/models.py              residual temporal encoder and multi-window fusion decoders
 src/tada/losses.py              semantic hard-negative mining and ranking loss
 src/tada/srm_cnn_baseline.py    SRM, preprocessing, baseline and retrieval metrics
-src/tada/multiwindow_srm.py      multi-window projections and decoder training
+src/tada/multiwindow_srm.py      multi-window projections, alignment reliability, decoder training
 scripts/                       data preparation, training/evaluation, figure analysis
 ```
 
@@ -144,4 +162,5 @@ The figure analysis uses GPT-2 semantic encoding with 200-ms windows, a 50-ms
 step, and ridge alpha 100.
 
 References: [Podcast Benchmark](https://github.com/hassonlab/podcast-benchmark),
-[SRM-Encoding](https://github.com/pritamarnab/SRM-Encoding).
+[SRM-Encoding](https://github.com/pritamarnab/SRM-Encoding). The gated expert
+mixture builds on MIND (Yin et al., ICASSP 2026).
