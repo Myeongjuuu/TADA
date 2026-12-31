@@ -13,10 +13,13 @@
 !/results/pca_alignment_baselines/
 !/results/short_only_control/
 !/results/multiscale_fusion/
+!/results/egr_scoring_strategies/
 !/results/heldout_significance.json
 !/results/figures/
 /results/figures/*
 !/results/figures/lag_resolved_semantic_encoding.svg
+!/results/figures/fig1_tada_framework.*
+!/results/figures/fig2_egr_scoring.*
 /logs/
 /runs/
 /tmp/

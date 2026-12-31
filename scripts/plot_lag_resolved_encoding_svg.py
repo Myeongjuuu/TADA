@@ -28,8 +28,8 @@ def main() -> None:
     mean = report["mean_encoding_r"]
     sem = report["sem_encoding_r"]
 
-    width, height = 1040, 490
-    left, right, top, bottom = 92, 38, 74, 82
+    width, height = 1240, 470
+    left, right, top, bottom = 92, 262, 54, 82
     pw, ph = width - left - right, height - top - bottom
     xmin, xmax = -950, 950
     ymin, ymax = 0.0, 0.28
@@ -54,7 +54,6 @@ def main() -> None:
 </style>
 <rect width="100%" height="100%" fill="white"/>
 <text x="{left}" y="31" font-size="22" font-weight="700">Lag-resolved contextual semantic encoding</text>
-<text x="{left}" y="53" class="small" fill="#555">Source-participant evaluation; mean across 8 participants (shading: SEM)</text>
 ''']
 
     # Faint spans show the response windows used by the temporal ablation.
@@ -65,7 +64,7 @@ def main() -> None:
     ]
     for label, lo, hi, color in windows:
         x1, x2 = xmap(lo), xmap(hi)
-        out.append(f'<rect x="{x1:.2f}" y="{top}" width="{x2-x1:.2f}" height="{ph}" fill="{color}" opacity="0.075"/>')
+        out.append(f'<rect x="{x1:.2f}" y="{top}" width="{x2-x1:.2f}" height="{ph}" fill="{color}" opacity="0.13"/>')
 
     # Horizontal grid and y labels.
     for v in [0.00, 0.05, 0.10, 0.15, 0.20, 0.25]:
@@ -76,7 +75,7 @@ def main() -> None:
     # Word-onset reference.
     zero = xmap(0)
     out.append(f'<line x1="{zero:.2f}" y1="{top}" x2="{zero:.2f}" y2="{height-bottom}" stroke="#333" stroke-width="1.4" stroke-dasharray="5 4"/>')
-    out.append(f'<text x="{zero+7:.2f}" y="{top+20}" class="small" fill="#333">word onset</text>')
+    out.append(f'<text x="{zero+7:.2f}" y="{top+20}" class="small" fill="#333">Word onset</text>')
 
     # Participant trajectories use the actual saved curves.
     for curve in curves:
@@ -87,7 +86,7 @@ def main() -> None:
 
     px, py = xmap(peak_lag), ymap(peak_r)
     out.append(f'<circle cx="{px:.2f}" cy="{py:.2f}" r="5.5" fill="#68458b" stroke="white" stroke-width="2"/>')
-    out.append(f'<text x="{px+12:.2f}" y="{py-12:.2f}" class="small" font-weight="700" fill="#68458b">Peak: r = {peak_r:.3f} at +{int(peak_lag)} ms</text>')
+    out.append(f'<text x="{px+12:.2f}" y="{py-12:.2f}" class="small" font-weight="700" fill="#68458b">Peak: r = {peak_r:.3f} at {peak_lag:+.0f} ms</text>')
 
     # Axes and x labels.
     out.append(f'<line x1="{left}" y1="{height-bottom}" x2="{width-right}" y2="{height-bottom}" class="axis"/>')
@@ -97,19 +96,18 @@ def main() -> None:
         out.append(f'<line x1="{xx:.2f}" y1="{height-bottom}" x2="{xx:.2f}" y2="{height-bottom+6}" class="axis"/>')
         sign = "" if v >= 0 else "−"
         out.append(f'<text x="{xx:.2f}" y="{height-bottom+28}" text-anchor="middle" class="tick">{sign}{abs(v)}</text>')
-    out.append(f'<text x="{left+pw/2:.2f}" y="{height-22}" text-anchor="middle" class="label">Lag from spoken-word onset (ms)</text>')
+    out.append(f'<text x="{left+pw/2:.2f}" y="{height-22}" text-anchor="middle" class="label">Lag from word onset (ms)</text>')
     out.append(f'<text x="24" y="{top+ph/2:.2f}" text-anchor="middle" class="label" transform="rotate(-90 24 {top+ph/2:.2f})">Held-out encoding performance (Pearson r)</text>')
 
     # Legend.
-    lx, ly = width - right - 230, height - bottom - 132
-    out.append(f'<rect x="{lx}" y="{ly}" width="223" height="122" rx="5" fill="white" opacity="0.94" stroke="#d4d8dd"/>')
+    lx, ly = width - right + 14, top + 4
     out.append(f'<line x1="{lx+13}" y1="{ly+18}" x2="{lx+44}" y2="{ly+18}" stroke="#aeb6c2" stroke-width="2"/>')
-    out.append(f'<text x="{lx+53}" y="{ly+23}" class="small">individual participant</text>')
+    out.append(f'<text x="{lx+53}" y="{ly+23}" class="small">Individual participant</text>')
     out.append(f'<line x1="{lx+13}" y1="{ly+39}" x2="{lx+44}" y2="{ly+39}" stroke="#68458b" stroke-width="4"/>')
-    out.append(f'<text x="{lx+53}" y="{ly+44}" class="small">group mean ± SEM</text>')
+    out.append(f'<text x="{lx+53}" y="{ly+44}" class="small">Mean ± SEM ({len(curves)} participants)</text>')
     for idx, (label, _lo, _hi, color) in enumerate(windows):
-        yy = ly + 64 + idx * 18
-        out.append(f'<rect x="{lx+13}" y="{yy-11}" width="29" height="12" fill="{color}" opacity="0.35"/>')
+        yy = ly + 72 + idx * 24
+        out.append(f'<rect x="{lx+13}" y="{yy-11}" width="29" height="12" fill="{color}" opacity="0.4"/>')
         out.append(f'<text x="{lx+53}" y="{yy}" class="small">{label}</text>')
     out.append('</svg>')
     args.output.parent.mkdir(parents=True, exist_ok=True)

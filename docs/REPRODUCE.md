@@ -87,6 +87,17 @@ Results can still differ between GPUs and library versions. Resuming into an EGR
 output made with another decoder or score mode raises an error; use a new
 `--output-root`.
 
+The `egr` stage also saves held-out score matrices (about 8 MB per fold). They are
+the input to the Fig. 2 comparison, which needs at least two held-out participants:
+
+```bash
+python scripts/run_experiments.py --stage egr-scoring
+```
+
+Shuffled EGR permutes the text-to-neural scores across candidate words, sharing one
+permutation across the queries of a fold, and averages 100 permutations. Holm
+correction covers the three comparisons with full EGR within each metric.
+
 For a small execution check after cache preparation:
 
 ```bash

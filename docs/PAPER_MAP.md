@@ -5,7 +5,9 @@ Re-ranking for ECoG-to-Text Semantic Decoding**.
 
 | Paper item | Entry point | Included reference results |
 |---|---|---|
-| Section II-A: lag-resolved encoding | `run_lag_resolved_encoding.py`, `plot_lag_resolved_encoding.py` | `lag_resolved_semantic_encoding/` |
+| Fig. 1: framework overview | drawn figure | `figures/fig1_tada_framework.{png,pdf}` |
+| Fig. 2: retrieval scoring strategies | `analyze_egr_scoring.py`, `plot_egr_scoring.py` | `egr_scoring_strategies/`, `figures/fig2_egr_scoring.{png,pdf}` |
+| Section II-A: lag-resolved encoding | `run_lag_resolved_encoding.py`, `plot_lag_resolved_encoding_svg.py` | `lag_resolved_semantic_encoding/`, `figures/lag_resolved_semantic_encoding.svg` (not printed in the paper) |
 | PCA / PCA+HA | `run_pca_alignment_baselines.py` | `pca_alignment_baselines/`, variants `pca`, `pca_ha` |
 | SRM | `run_srm_cnn_baseline.py` | `heo2026_srm_cnn_baseline_all/`, variant `direct` |
 | Short-only | `run_multiwindow_srm.py` | `short_only_control/`, variant `matched_short_combined` |

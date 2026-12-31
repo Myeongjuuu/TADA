@@ -1,0 +1,82 @@
+{
+  "auc_roc": {
+    "full_egr minus base": {
+      "mean_difference": 0.008843216437884535,
+      "p_two_sided": 0.0078125,
+      "participants_improved": 8,
+      "p_holm": 0.0234375
+    },
+    "full_egr minus encoding_only": {
+      "mean_difference": 0.02137200262115753,
+      "p_two_sided": 0.015625,
+      "participants_improved": 7,
+      "p_holm": 0.0234375
+    },
+    "full_egr minus shuffled_egr": {
+      "mean_difference": 0.03739982598492338,
+      "p_two_sided": 0.0078125,
+      "participants_improved": 8,
+      "p_holm": 0.0234375
+    }
+  },
+  "mrr": {
+    "full_egr minus base": {
+      "mean_difference": 0.0009643510327924788,
+      "p_two_sided": 0.03125,
+      "participants_improved": 6,
+      "p_holm": 0.03125
+    },
+    "full_egr minus encoding_only": {
+      "mean_difference": 0.00445508978212111,
+      "p_two_sided": 0.015625,
+      "participants_improved": 7,
+      "p_holm": 0.03125
+    },
+    "full_egr minus shuffled_egr": {
+      "mean_difference": 0.0038085097099926834,
+      "p_two_sided": 0.0078125,
+      "participants_improved": 8,
+      "p_holm": 0.0234375
+    }
+  },
+  "top_10": {
+    "full_egr minus base": {
+      "mean_difference": 0.0034079844206426537,
+      "p_two_sided": 0.0078125,
+      "participants_improved": 8,
+      "p_holm": 0.0234375
+    },
+    "full_egr minus encoding_only": {
+      "mean_difference": 0.01097857838364168,
+      "p_two_sided": 0.0078125,
+      "participants_improved": 8,
+      "p_holm": 0.0234375
+    },
+    "full_egr minus shuffled_egr": {
+      "mean_difference": 0.009896786757546253,
+      "p_two_sided": 0.0078125,
+      "participants_improved": 8,
+      "p_holm": 0.0234375
+    }
+  },
+  "top_50": {
+    "full_egr minus base": {
+      "mean_difference": 0.006012658227848116,
+      "p_two_sided": 0.0234375,
+      "participants_improved": 7,
+      "p_holm": 0.03125
+    },
+    "full_egr minus encoding_only": {
+      "mean_difference": 0.026850048685491734,
+      "p_two_sided": 0.015625,
+      "participants_improved": 7,
+      "p_holm": 0.03125
+    },
+    "full_egr minus shuffled_egr": {
+      "mean_difference": 0.02403846153846155,
+      "p_two_sided": 0.0078125,
+      "participants_improved": 8,
+      "p_holm": 0.0234375
+    }
+  }
+}

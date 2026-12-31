@@ -74,6 +74,8 @@ def parse_args() -> argparse.Namespace:
     add_fusion_arguments(parser)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--save-score-components", action="store_true",
+                        help="Save held-out score matrices for analyze_egr_scoring.py (about 8 MB per fold).")
     parser.add_argument("--max-words", type=int)
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
@@ -196,7 +198,11 @@ def run_subject(held_value, words, raw_target, ecog, args, device) -> None:
     labels = np.asarray(words["word"].astype(str))
     splits = list(KFold(args.outer_folds, shuffle=False).split(words))
     for fold_index, (train, test) in enumerate(splits, 1):
+        scores_path = output.parent / f"fold-{fold_index:02d}" / "held_out_scores.npz"
         if len(report["folds"]) >= fold_index:
+            if args.save_score_components and not scores_path.exists():
+                raise ValueError(f"{output} has fold {fold_index} but no saved scores; "
+                                 "use a new --output-root or --overwrite")
             continue
         seed = args.seed + int(held_value) * 1000 + fold_index
         print(f"===== held={held} fold={fold_index}/{args.outer_folds} =====", flush=True)
@@ -218,6 +224,10 @@ def run_subject(held_value, words, raw_target, ecog, args, device) -> None:
             base_scores = unit(predicted) @ unit(target[test]).T
             neural_scores = unit(trajectory(projected[subject][test])) @ unit(expected).T
             egr_scores = combine_scores(base_scores, neural_scores, args.score_mode, weight)
+            if args.save_score_components and subject == held:
+                scores_path.parent.mkdir(parents=True, exist_ok=True)
+                np.savez(scores_path, semantic=base_scores, neural=neural_scores, labels=labels[test].astype(str),
+                         fusion_weight=weight, score_mode=args.score_mode)
             rows[subject] = {"base": metrics_from_scores(base_scores, labels[test], args.batch_size),
                              "egr": metrics_from_scores(egr_scores, labels[test], args.batch_size)}
         row = {"fold": fold_index, "n_train": len(train), "n_test": len(test),

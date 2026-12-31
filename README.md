@@ -10,11 +10,18 @@ shared neural alignment, model training, and source/held-out participant evaluat
 
 The subsections follow Section II of the paper.
 
+![Overview of existing approaches and the proposed TADA framework (Fig. 1)](results/figures/fig1_tada_framework.png)
+
 ### A. Lag-Resolved Encoding and Shared Neural Alignment
 
 **Lag-resolved encoding.** A ridge regression model predicts high-gamma responses
 from contextual word embeddings at each temporal lag relative to word onset.
 Performance is the held-out Pearson correlation across significant electrodes.
+
+![Lag-resolved encoding of contextual word embeddings](results/figures/lag_resolved_semantic_encoding.svg)
+
+Each point is a 200-ms response window centered at that lag. Colored spans mark the
+three decoding windows. This plot supplements Section II-A and is not printed in the paper.
 
 **Shared neural alignment.** For cross-subject retrieval, ECoG responses are aligned
 with a shared response model (SRM) at three word-onset-aligned temporal scales:
@@ -88,11 +95,14 @@ python scripts/run_experiments.py --stage figure
 
 # Tables I-III: train and evaluate every decoding method
 python scripts/run_experiments.py --stage decoding --device cuda
+
+# Fig. 2: scoring-strategy comparison, after the decoding (or egr) stage
+python scripts/run_experiments.py --stage egr-scoring
 ```
 
 Select an individual method with `--stage pca`, `srm`, `short`, `medium`, `long`,
-`multi`, or `egr`. `--stage all` performs preparation, the figure analysis, and
-all decoding experiments sequentially. `--dry-run` prints commands without
+`multi`, or `egr`. `--stage all` performs preparation, the encoding analysis,
+all decoding experiments, and the Fig. 2 comparison sequentially. `--dry-run` prints commands without
 executing them or writing files.
 
 | Paper method | Stage | Variant | Generated output |
@@ -138,6 +148,12 @@ This optional step requires completed five-fold medium, long, multi and EGR runs
 It is not needed to train or evaluate models.
 
 ## Reference results and tables
+
+![Comparison of retrieval scoring strategies in held-out cross-subject evaluation (Fig. 2)](results/figures/fig2_egr_scoring.png)
+
+Fig. 2 compares base, encoding-only, candidate-shuffled EGR and full EGR scoring
+(*p*<sub>Holm</sub> < 0.05). Participant-level values and tests are in
+`results/egr_scoring_strategies/`; redraw it with `python scripts/plot_egr_scoring.py`.
 
 Selected reference configurations and fold metrics are included under
 `results/`, with generated tables in `reports/`. Check all 160 tabulated

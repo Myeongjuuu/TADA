@@ -11,7 +11,7 @@ import sys
 
 SUBJECTS = ('01', '03', '04', '05', '06', '07', '08', '09')
 METHODS = ('pca', 'srm', 'short', 'medium', 'long', 'multi', 'egr')
-CONTROLS = ('multi-gate',)
+CONTROLS = ('multi-gate', 'egr-scoring')
 
 
 def parse_args():
@@ -66,6 +66,8 @@ def commands(root, args):
                 '--output-root', args.output_root/'lag_encoding', *figure_options),
         command('plot_lag_resolved_encoding.py', '--results-dir', args.output_root/'lag_encoding',
                 '--horizontal', '--output', args.output_root/'figures/lag_encoding.png'),
+        command('plot_lag_resolved_encoding_svg.py', '--results-dir', args.output_root/'lag_encoding',
+                '--output', args.output_root/'figures/lag_encoding.svg'),
     ]
     common = ['--subjects', *SUBJECTS, '--held-out-subjects', *args.held_out_subjects,
               '--device', args.device, '--epochs', str(args.epochs), '--patience', str(args.patience),
@@ -86,13 +88,22 @@ def commands(root, args):
         'multi': command('run_multiwindow_srm.py', *common, '--cache-root', multi,
                          '--variants', 'multiscale_fusion_combined', '--output-root', args.output_root/'multi'),
         'egr': command('run_encoding_guided_rerank.py', *common, '--cache-root', multi,
-                       '--output-root', args.output_root/'egr'),
+                       '--save-score-components', '--output-root', args.output_root/'egr'),
     }
     # Softmax-gate fusion control; run only when requested explicitly.
     controls = {
         'multi-gate': command('run_multiwindow_srm.py', *common, '--cache-root', multi,
                               '--variants', 'multiwindow_combined', '--output-root', args.output_root/'multi_gate'),
     }
+    # Paper Fig. 2, from the score matrices saved by the egr stage.
+    egr_scoring = [
+        command('analyze_egr_scoring.py', '--scores-root', args.output_root/'egr',
+                '--outer-folds', args.outer_folds, '--output-root', args.output_root/'egr_scoring'),
+        command('plot_egr_scoring.py', '--results-dir', args.output_root/'egr_scoring',
+                '--output', args.output_root/'figures/egr_scoring.png'),
+    ]
+    if args.stage == 'egr-scoring':
+        return egr_scoring
     if args.stage == 'prepare':
         return preparation
     if args.stage == 'figure':
@@ -100,7 +111,8 @@ def commands(root, args):
     if args.stage == 'decoding':
         return list(decoding.values())
     if args.stage == 'all':
-        return preparation + figure + list(decoding.values())
+        scoring = egr_scoring if len(args.held_out_subjects) > 1 else []
+        return preparation + figure + list(decoding.values()) + scoring
     return [{**decoding, **controls}[args.stage]]
 
 
