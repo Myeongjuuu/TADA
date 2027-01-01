@@ -20,8 +20,8 @@ Performance is the held-out Pearson correlation across significant electrodes.
 
 ![Lag-resolved encoding of contextual word embeddings](results/figures/lag_resolved_semantic_encoding.svg)
 
-Each point is a 200-ms response window centered at that lag. Colored spans mark the
-three decoding windows. This plot supplements Section II-A and is not printed in the paper.
+Each point is a 200-ms response window centered at that lag. Thin curves are individual
+participants, and bars above the plot mark the three decoding windows. This plot supplements Section II-A and is not printed in the paper.
 
 **Shared neural alignment.** For cross-subject retrieval, ECoG responses are aligned
 with a shared response model (SRM) at three word-onset-aligned temporal scales:
